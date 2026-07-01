@@ -35,7 +35,7 @@ make test      # uv run pytest tests/ -v
 To start the backend + DB locally:
 ```bash
 cp .env.example .env    # fill in POSTGRES_PASSWORD and review TZ
-docker compose up -d
+docker compose up -d    # backend runs `alembic upgrade head` on startup
 docker compose exec backend uv run python scripts/seed.py
 ```
 
