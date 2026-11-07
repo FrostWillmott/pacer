@@ -42,10 +42,8 @@ def _progress(
 
 
 @pytest.fixture
-def client(
-    session: AsyncSession, settings: Settings
-) -> Generator[TestClient, None, None]:
-    async def _get_db() -> AsyncGenerator[AsyncSession, None]:
+def client(session: AsyncSession, settings: Settings) -> Generator[TestClient]:
+    async def _get_db() -> AsyncGenerator[AsyncSession]:
         yield session
 
     app.dependency_overrides[get_db] = _get_db
