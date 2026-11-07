@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # daily_job runs via POST /internal/daily-job, triggered by a host launchd
     # agent rather than an in-process scheduler — see docs/DECISIONS.md.
     yield
