@@ -39,7 +39,7 @@ def _raw(slug: str, ts: datetime) -> dict[str, object]:
 
 
 @pytest.fixture
-async def session_factory() -> AsyncGenerator[async_sessionmaker[AsyncSession], None]:
+async def session_factory() -> AsyncGenerator[async_sessionmaker[AsyncSession]]:
     """A real session factory (not a single session) — daily_job opens its own."""
     engine = create_async_engine(TEST_DATABASE_URL, echo=False)
     async with engine.begin() as conn:
