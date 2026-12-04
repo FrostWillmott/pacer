@@ -153,7 +153,7 @@ async def test_daily_job_syncs_before_introducing_in_one_transaction(
 
 
 @pytest.mark.asyncio
-async def test_daily_job_swallows_http_error_and_does_not_introduce(
+async def test_daily_job_raises_http_error_and_does_not_introduce(
     monkeypatch: pytest.MonkeyPatch,
     session_factory: async_sessionmaker[AsyncSession],
     daily_job_settings: Settings,
@@ -169,7 +169,8 @@ async def test_daily_job_swallows_http_error_and_does_not_introduce(
         fetch_result=httpx.ConnectError("connection refused"),
     )
 
-    await jobs.daily_job()  # must not raise
+    with pytest.raises(httpx.ConnectError):
+        await jobs.daily_job()
 
     async with session_factory() as session:
         rows = (await session.execute(select(Progress))).scalars().all()
@@ -177,7 +178,7 @@ async def test_daily_job_swallows_http_error_and_does_not_introduce(
 
 
 @pytest.mark.asyncio
-async def test_daily_job_swallows_malformed_leetcode_response(
+async def test_daily_job_raises_malformed_leetcode_response(
     monkeypatch: pytest.MonkeyPatch,
     session_factory: async_sessionmaker[AsyncSession],
     daily_job_settings: Settings,
@@ -193,7 +194,8 @@ async def test_daily_job_swallows_malformed_leetcode_response(
         fetch_result=LeetCodeResponseError("GraphQL errors: [...]"),
     )
 
-    await jobs.daily_job()  # must not raise
+    with pytest.raises(LeetCodeResponseError):
+        await jobs.daily_job()
 
     async with session_factory() as session:
         rows = (await session.execute(select(Progress))).scalars().all()
