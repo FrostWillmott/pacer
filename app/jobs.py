@@ -31,7 +31,7 @@ async def daily_job() -> None:
                 raw = await fetch_recent_ac(settings.leetcode_username, client=client)
             except (httpx.HTTPError, LeetCodeResponseError) as exc:
                 logger.error("LeetCode sync failed: %s", exc)
-                return
+                raise
 
         count = await sync_submissions(session, settings, raw)
         logger.info("sync: %d new submission(s)", count)
