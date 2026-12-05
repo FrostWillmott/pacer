@@ -29,6 +29,16 @@ For the reasoning behind the non-obvious design choices, see
 [`docs/DECISIONS.md`](docs/DECISIONS.md); for the full functional spec, see
 [`docs/pacer_spec.md`](docs/pacer_spec.md).
 
+## Example notification
+
+An illustrative morning digest notification might look like this:
+
+```text
+pacer
+New: Two Sum
+Review: Valid Anagram
+```
+
 ## Stack
 
 FastAPI · async SQLAlchemy 2.0 · asyncpg · PostgreSQL · Alembic ·
@@ -65,6 +75,9 @@ alongside the API.
 | `GET`  | `/health`              | Liveness check                                     |
 | `GET`  | `/`                    | Read-only frontend                                 |
 
+`POST /internal/daily-job` has no authentication. Docker binds the backend to
+`127.0.0.1` by default; do not expose this endpoint to an untrusted network as-is.
+
 ## Configuration
 
 All tunables live in `.env` (see `.env.example`):
@@ -91,6 +104,8 @@ so the notification always reflects a job that has actually finished running. It
 stays silent on days with nothing due, but does notify if the job or the digest
 fetch itself fails. Clicking the notification opens the frontend, where each
 problem links to LeetCode.
+If the daily job fails, the notifier does not mark the day as completed, so a
+later launchd trigger can retry it.
 
 Requires [`terminal-notifier`](https://github.com/julienXX/terminal-notifier)
 (`brew install terminal-notifier`) — plain `osascript -e 'display notification'`
