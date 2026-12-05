@@ -162,16 +162,26 @@ class TestMainCatchUpGating:
         monkeypatch.setattr(notify, "read_env", lambda path: {"DIGEST_TIME": "08:00"})
         monkeypatch.setattr(notify, "_wait_for_backend", lambda base_url: True)
 
+        failures: list[str] = []
+
         def _failing_post(url: str, timeout: float) -> httpx.Response:
             return httpx.Response(500, request=httpx.Request("POST", url))
 
-        def _noop_notify(message: str, *, open_url: str | None = None) -> None:
+        def _notify_failure(message: str, *, open_url: str | None = None) -> None:
+            failures.append(message)
             return None
 
         monkeypatch.setattr(httpx, "post", _failing_post)
-        monkeypatch.setattr(notify, "_notify", _noop_notify)
+        monkeypatch.setattr(notify, "_notify", _notify_failure)
         _freeze_now(monkeypatch, datetime(2026, 7, 23, 9, 0, 0))
 
         notify.main()
 
         assert not state_path.exists()  # a failed trigger must not be recorded as a run
+        assert failures == ["daily job failed to run — check backend logs"]
+
+        calls = _stub_job_success(monkeypatch)
+        notify.main()
+
+        assert state_path.read_text() == "2026-07-23"
+        assert calls[0].startswith("post:")  # failed runs remain eligible for retry
