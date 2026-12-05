@@ -1,36 +1,49 @@
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app import jobs
-from app.config import Settings
+from app.config import get_settings
 from app.main import app
-from app.services.sync import LeetCodeResponseError
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "error",
+    ("transport_error", "expected_error"),
     [
-        httpx.ConnectError("connection refused"),
-        LeetCodeResponseError("GraphQL errors: [...]"),
+        (httpx.ConnectError("connection refused"), "connection refused"),
+        (None, "GraphQL errors"),
     ],
 )
 async def test_sync_failure_returns_server_error(
-    monkeypatch: pytest.MonkeyPatch, settings: Settings, error: Exception
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    transport_error: httpx.ConnectError | None,
+    expected_error: str,
 ) -> None:
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    monkeypatch.setattr(jobs, "get_settings", lambda: settings)
-    monkeypatch.setattr(jobs, "get_session_factory", lambda: async_sessionmaker(engine))
+    monkeypatch.setenv("LEETCODE_USERNAME", "test")
+    monkeypatch.setenv("TZ", "UTC")
+    get_settings.cache_clear()
+    requests: list[httpx.Request] = []
 
-    async def fail_fetch(
-        username: str, *, client: httpx.AsyncClient
-    ) -> list[dict[str, object]]:
-        raise error
+    class LeetCodeTransport(httpx.AsyncBaseTransport):
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            if transport_error is not None:
+                raise transport_error
+            return httpx.Response(
+                200,
+                json={"errors": [{"message": "test GraphQL error"}]},
+                request=request,
+            )
 
-    monkeypatch.setattr(jobs, "fetch_recent_ac", fail_fetch)
+    monkeypatch.setattr(
+        httpx._client,
+        "AsyncHTTPTransport",
+        lambda **_: LeetCodeTransport(),
+    )
     try:
         transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
         async with httpx.AsyncClient(
@@ -38,5 +51,11 @@ async def test_sync_failure_returns_server_error(
         ) as client:
             response = await client.post("/internal/daily-job")
         assert response.status_code == 500
+        assert len(requests) == 1
+        request = requests[0]
+        assert request.method == "POST"
+        assert str(request.url) == "https://leetcode.com/graphql"
+        assert json.loads(request.content)["variables"]["username"] == "test"
+        assert expected_error in caplog.text
     finally:
-        await engine.dispose()
+        get_settings.cache_clear()
