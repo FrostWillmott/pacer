@@ -12,6 +12,9 @@ dependencies = [
     "pydantic-settings>=2.9.0",
 ]
 
+[tool.uv]
+constraint-dependencies = ["opentelemetry-api>=1.45.2"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 
