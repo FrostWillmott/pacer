@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
@@ -42,20 +42,29 @@ def _progress(
 
 
 @pytest.fixture
-def client(session: AsyncSession, settings: Settings) -> Generator[TestClient]:
+async def client(
+    session: AsyncSession, settings: Settings
+) -> AsyncGenerator[httpx.AsyncClient]:
     async def _get_db() -> AsyncGenerator[AsyncSession]:
         yield session
 
+    previous_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_db] = _get_db
     app.dependency_overrides[get_settings] = lambda: settings
-    with TestClient(app) as test_client:
-        yield test_client
-    app.dependency_overrides.clear()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport, base_url="http://test"
+        ) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 @pytest.mark.asyncio
 async def test_digest_today_returns_new_and_review_problems(
-    client: TestClient, session: AsyncSession
+    client: httpx.AsyncClient, session: AsyncSession
 ) -> None:
     session.add(_problem("two-sum", Track.algo, 1))
     session.add(_progress("two-sum", status=Status.introduced, introduced_at=_T0))
@@ -71,7 +80,7 @@ async def test_digest_today_returns_new_and_review_problems(
     )
     await session.flush()
 
-    response = client.get("/digest/today")
+    response = await client.get("/digest/today")
 
     assert response.status_code == 200
     body = response.json()
@@ -82,8 +91,10 @@ async def test_digest_today_returns_new_and_review_problems(
 
 
 @pytest.mark.asyncio
-async def test_digest_today_empty_db_returns_empty_digest(client: TestClient) -> None:
-    response = client.get("/digest/today")
+async def test_digest_today_empty_db_returns_empty_digest(
+    client: httpx.AsyncClient,
+) -> None:
+    response = await client.get("/digest/today")
 
     assert response.status_code == 200
     body = response.json()
@@ -96,7 +107,7 @@ async def test_digest_today_empty_db_returns_empty_digest(client: TestClient) ->
 
 @pytest.mark.asyncio
 async def test_progress_summary_counts_by_track_and_status(
-    client: TestClient, session: AsyncSession
+    client: httpx.AsyncClient, session: AsyncSession
 ) -> None:
     session.add(_problem("two-sum", Track.algo, 1))
     session.add(_progress("two-sum", status=Status.introduced, introduced_at=_T0))
@@ -104,7 +115,7 @@ async def test_progress_summary_counts_by_track_and_status(
     session.add(_problem("trips-and-users", Track.sql, 1))
     await session.flush()
 
-    response = client.get("/progress/summary")
+    response = await client.get("/progress/summary")
 
     assert response.status_code == 200
     body = response.json()
